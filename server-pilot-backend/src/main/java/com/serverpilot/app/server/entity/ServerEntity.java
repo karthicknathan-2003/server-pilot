@@ -1,9 +1,13 @@
 package com.serverpilot.app.server.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.serverpilot.app.user.entity.UserEntity;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 /**
  * An Entity represents a remote server that can be connected and managed by the application.
@@ -47,4 +51,12 @@ public class ServerEntity {
     /** Private key text */
     @Column(columnDefinition = "TEXT")
     private String privateKey;
+
+    /** Owner of the server */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
+    @JsonIgnore
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private UserEntity user;
 }

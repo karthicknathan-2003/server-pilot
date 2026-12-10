@@ -6,7 +6,11 @@ import com.serverpilot.app.server.dto.ServerRequestDto;
 import com.serverpilot.app.server.dto.ServerResponseDto;
 import com.serverpilot.app.server.dto.SystemMetricsDto;
 import com.serverpilot.app.server.entity.ServerEntity;
+import com.serverpilot.app.user.UserService;
+import com.serverpilot.app.user.entity.UserEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashMap;
 import java.util.List;
@@ -31,26 +35,29 @@ public class ServerService {
     }
 
     /**
-     * Retrieves all configured servers with their current connection status.
+     * Retrieves all configured servers with their current connection status for the authenticated user.
      *
      * @return list of configured servers with online or offline status.
      */
     public List<ServerResponseDto> listAll() {
-        return serverRepo.findAll().stream().map(server ->
+        UserEntity user = UserService.getCurrentUser();
+        return serverRepo.findByUserId(user.getId()).stream().map(server ->
                 new ServerResponseDto(server.getId(), server.getName(), server.getHost(),
                         server.getPort(), server.getUsername(), server.getAuthType(),
                         testConnectivity(server) ? "online" : "offline")).toList();
     }
 
     /**
-     * Saves a new server using the provided connection details.
+     * Saves a new server for the authenticated user using the provided connection details.
      *
      * @param requestDto Dto contains connection details.
      *
      * @return Saved server details with connection status.
      */
     public ServerResponseDto save(ServerRequestDto requestDto) {
+        UserEntity user = UserService.getCurrentUser();
         ServerEntity s = new ServerEntity();
+        s.setUser(user);
         s.setName(requestDto.name());
         s.setHost(requestDto.host());
         s.setPort(requestDto.port());
@@ -63,12 +70,15 @@ public class ServerService {
     }
 
     /**
-     * Deletes a configured server by its ID.
+     * Deletes a configured server by its ID for the authenticated user.
      *
      * @param id ID of the server to delete.
      */
     public void delete(Long id) {
-        serverRepo.deleteById(id);
+        UserEntity user = UserService.getCurrentUser();
+        ServerEntity server = serverRepo.findByIdAndUserId(id, user.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Server not found: " + id));
+        serverRepo.delete(server);
     }
 
     /**
@@ -84,8 +94,9 @@ public class ServerService {
      * @throws RuntimeException If the server is not found or metrics cannot be retrieved.
      */
     public SystemMetricsDto getMetrics(Long serverId) {
-        ServerEntity serverEntity = serverRepo.findById(serverId).orElseThrow(() ->
-                new RuntimeException("ServerEntity not found: " + serverId));
+        UserEntity user = UserService.getCurrentUser();
+        ServerEntity serverEntity = serverRepo.findByIdAndUserId(serverId, user.getId()).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Server not found: " + serverId));
         try {
             Session session = sshService.openSession(serverEntity);
             // Run all metrics in one SSH exec to minimize the round-trips.
